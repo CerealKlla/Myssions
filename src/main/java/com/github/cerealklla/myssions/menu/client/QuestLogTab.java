@@ -205,7 +205,7 @@ public final class QuestLogTab implements NuclyusMenu {
                 boolean isActiveQuest = instance.instanceId().equals(activeId);
                 String prefix = instance.status() == QuestStatus.AWAITING_REWARD_PICKUP ? "[Ready] " : (isActiveQuest ? "* " : "");
                 int color = isActiveQuest ? ACTIVE_TEXT_COLOR : TEXT_COLOR;
-                rows.add(ListRow.instance(instance.instanceId(), prefix + def.name(), color));
+                rows.add(ListRow.instance(instance.instanceId(), prefix + com.github.cerealklla.myssions.quest.QuestText.displayName(def, instance), color));
             });
         }
         if (!specialAssignments.isEmpty()) {
@@ -215,7 +215,7 @@ public final class QuestLogTab implements NuclyusMenu {
                     boolean isActiveQuest = instance.instanceId().equals(activeId);
                     String prefix = instance.status() == QuestStatus.AWAITING_REWARD_PICKUP ? "[Ready] " : (isActiveQuest ? "* " : "");
                     int color = isActiveQuest ? ACTIVE_TEXT_COLOR : TEXT_COLOR;
-                    rows.add(ListRow.instance(instance.instanceId(), prefix + def.name(), color));
+                    rows.add(ListRow.instance(instance.instanceId(), prefix + com.github.cerealklla.myssions.quest.QuestText.displayName(def, instance), color));
                 });
             }
         }
@@ -223,14 +223,14 @@ public final class QuestLogTab implements NuclyusMenu {
             rows.add(ListRow.header("-- Completed Quests --"));
             for (QuestInstance instance : completed) {
                 QuestRegistry.get(instance.definitionId())
-                        .ifPresent(def -> rows.add(ListRow.instance(instance.instanceId(), "[Done] " + def.name(), DIM_TEXT_COLOR)));
+                        .ifPresent(def -> rows.add(ListRow.instance(instance.instanceId(), "[Done] " + com.github.cerealklla.myssions.quest.QuestText.displayName(def, instance), DIM_TEXT_COLOR)));
             }
         }
         if (!failed.isEmpty()) {
             rows.add(ListRow.header("-- Failed Quests --"));
             for (QuestInstance instance : failed) {
                 QuestRegistry.get(instance.definitionId())
-                        .ifPresent(def -> rows.add(ListRow.instance(instance.instanceId(), def.name(), FAILED_TEXT_COLOR)));
+                        .ifPresent(def -> rows.add(ListRow.instance(instance.instanceId(), com.github.cerealklla.myssions.quest.QuestText.displayName(def, instance), FAILED_TEXT_COLOR)));
             }
         }
         listRows = rows;
@@ -559,9 +559,9 @@ public final class QuestLogTab implements NuclyusMenu {
         int lineHeight = font.lineHeight + 2;
         int wrapWidth = right - left - 6;
 
-        y = drawWrapped(graphics, font, definition.name(), left, y, wrapWidth, HEADER_COLOR, lineHeight);
+        y = drawWrapped(graphics, font, com.github.cerealklla.myssions.quest.QuestText.displayName(definition, instance), left, y, wrapWidth, HEADER_COLOR, lineHeight);
         y += 2;
-        y = drawWrapped(graphics, font, definition.description(), left, y, wrapWidth, TEXT_COLOR, lineHeight);
+        y = drawWrapped(graphics, font, com.github.cerealklla.myssions.quest.QuestText.displayDescription(definition, instance), left, y, wrapWidth, TEXT_COLOR, lineHeight);
         y += 4;
 
         y = drawWrapped(graphics, font, "Milestones:", left, y, wrapWidth, HEADER_COLOR, lineHeight);

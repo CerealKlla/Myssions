@@ -49,7 +49,8 @@ public final class SewerBridge {
     }
 
     /** Where in a sewer a position is. @param floorDepth 0 = the sewer itself, 1+ = floors below. */
-    public record SewerSpot(UUID sewerGroupId, UUID instanceId, int floorDepth, List<BlockPos> spots, AABB bounds) {
+    public record SewerSpot(UUID sewerGroupId, UUID instanceId, int floorDepth, List<BlockPos> spots, AABB bounds,
+                            List<BlockPos> exitPortals) {
     }
 
     /** The sewer of the town that {@code plotId} belongs to, if that town has one. Prefers a sewer that
@@ -99,6 +100,16 @@ public final class SewerBridge {
         return Optional.ofNullable(best);
     }
 
+    /** The issuing plot's zone type id (its profession), e.g. {@code "blueprynts:farm"}. */
+    public static Optional<String> zoneTypeForPlot(ServerLevel level, UUID plotId) {
+        return Settlemynts.findPlotRecord(level, plotId).map(plot -> plot.zoneTypeId().toString());
+    }
+
+    /** The town name for a plot (board offers show it before any quest exists). */
+    public static Optional<String> townNameForPlot(ServerLevel level, UUID plotId) {
+        return Settlemynts.findPlotLocation(level, plotId).map(Settlemynts.PlotLocation::settlementName);
+    }
+
     public static boolean hasWayDown(MinecraftServer server, UUID sewerGroupId) {
         return TinyWyrlds.sewerHasWayDown(server, sewerGroupId);
     }
@@ -116,7 +127,7 @@ public final class SewerBridge {
         BlockPos min = info.minCorner();
         BlockPos max = info.maxCornerExclusive();
         return new SewerSpot(info.sewerGroupId(), info.instanceId(), info.floorDepth(), info.spots(),
-                new AABB(min.getX(), min.getY(), min.getZ(), max.getX(), max.getY(), max.getZ()));
+                new AABB(min.getX(), min.getY(), min.getZ(), max.getX(), max.getY(), max.getZ()), info.exitPortals());
     }
 
     private static synchronized Optional<UUID> townOf(MinecraftServer server, TinyWyrlds.SewerInfo sewer) {

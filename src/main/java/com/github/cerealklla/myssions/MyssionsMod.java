@@ -77,6 +77,7 @@ public class MyssionsMod {
             NeoForge.EVENT_BUS.register(new com.github.cerealklla.myssions.bridge.TinyWyrldsEntranceBridge());
             if (net.neoforged.fml.ModList.get().isLoaded("settlemynts")) {
                 NeoForge.EVENT_BUS.register(new com.github.cerealklla.myssions.quest.SewerQuestTicker());
+                NeoForge.EVENT_BUS.register(new com.github.cerealklla.myssions.quest.SewerRescueTicker());
             }
             NeoForge.EVENT_BUS.register(new com.github.cerealklla.myssions.bridge.TinyWyrldsEntranceGuardianTicker());
         }

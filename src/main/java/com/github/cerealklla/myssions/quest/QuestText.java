@@ -38,6 +38,11 @@ public final class QuestText {
     private static final String FALLBACK = "the area";
     private static final char GOLD_SUFFIX_DELIMITER = '#';
     private static final String PLOT_UPGRADE_PREFIX = "PU:";
+    // Sewer quests (2026-11-30): the town name plus this quest's own title/description (profession
+    // template or LLM rewrite), packed onto locationName -- the one synced per-instance string -- since
+    // QuestInstance is at the 16-field codec limit. {location} still resolves to just the town.
+    private static final String SEWER_TEXT_PREFIX = "SQ:";
+    private static final char SEWER_TEXT_SEPARATOR = (char) 0x1F; // ASCII unit separator -- never typed in quest text.
 
     private QuestText() {
     }
@@ -139,7 +144,40 @@ public final class QuestText {
     }
 
     private static String displayOnly(String rawLocationName) {
+        if (rawLocationName.startsWith(SEWER_TEXT_PREFIX)) {
+            String body = rawLocationName.substring(SEWER_TEXT_PREFIX.length());
+            int end = body.indexOf(SEWER_TEXT_SEPARATOR);
+            return end < 0 ? body : body.substring(0, end);
+        }
         int i = rawLocationName.indexOf(GOLD_SUFFIX_DELIMITER);
         return i < 0 ? rawLocationName : rawLocationName.substring(0, i);
+    }
+
+    /** Packs a sewer quest's town + own title/description into {@code locationName} -- see SEWER_TEXT_PREFIX. */
+    public static String packSewerText(String town, String title, String description) {
+        String sep = String.valueOf(SEWER_TEXT_SEPARATOR);
+        return SEWER_TEXT_PREFIX + town.replace(sep, " ") + sep + title.replace(sep, " ") + sep + description.replace(sep, " ");
+    }
+
+    private static Optional<String[]> sewerText(QuestInstance instance) {
+        return instance.locationName().filter(s -> s.startsWith(SEWER_TEXT_PREFIX)).map(raw -> {
+            String[] parts = raw.substring(SEWER_TEXT_PREFIX.length()).split(String.valueOf(SEWER_TEXT_SEPARATOR), -1);
+            return parts.length == 3 ? parts : null;
+        });
+    }
+
+    /** The town name packed onto a sewer quest, if any. */
+    public static Optional<String> sewerTown(QuestInstance instance) {
+        return sewerText(instance).map(parts -> parts[0]);
+    }
+
+    /** The quest's own title when it has one (sewer quests), else the definition's. */
+    public static String displayName(QuestDefinition definition, QuestInstance instance) {
+        return instance == null ? definition.name() : sewerText(instance).map(parts -> parts[1]).orElse(definition.name());
+    }
+
+    /** The quest's own description when it has one (sewer quests), else the definition's. */
+    public static String displayDescription(QuestDefinition definition, QuestInstance instance) {
+        return instance == null ? definition.description() : sewerText(instance).map(parts -> parts[2]).orElse(definition.description());
     }
 }

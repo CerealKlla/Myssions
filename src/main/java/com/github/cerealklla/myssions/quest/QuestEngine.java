@@ -213,6 +213,16 @@ public final class QuestEngine {
         }
     }
 
+    /** Moves the map hint without touching {@code locationName} (which sewer quests use to carry their own
+     *  title/description, see {@code QuestText#packSewerText}) -- unlike the plain 4-arg {@link #setHint}. */
+    public static void moveHint(ServerPlayer player, UUID instanceId, net.minecraft.core.BlockPos pos, String dimensionId) {
+        PlayerQuestData data = player.getData(ModAttachments.QUEST_DATA);
+        QuestInstance instance = data.quests().get(instanceId);
+        if (instance != null) {
+            player.setData(ModAttachments.QUEST_DATA, data.withQuest(instance.withHint(pos, dimensionId, instance.locationName())));
+        }
+    }
+
     /** Scales this instance's eventual Gold/Item/XP rewards -- see {@link QuestInstance#rewardMultiplier()}'s own doc. Must be called before the quest actually completes to have any effect. */
     public static void setRewardMultiplier(ServerPlayer player, UUID instanceId, double multiplier) {
         PlayerQuestData data = player.getData(ModAttachments.QUEST_DATA);

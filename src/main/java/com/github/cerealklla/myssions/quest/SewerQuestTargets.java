@@ -30,6 +30,8 @@ import net.minecraft.world.level.saveddata.SavedDataType;
  * <li>{@code chestFloorId}/{@code chestPos} -- where the retrieve quest's satchel chest was placed.</li>
  * <li>{@code observedFloors} -- floors where the clear quest has seen (or seeded) hostiles, so an
  *     already-empty floor never counts as "cleared" without a fight.</li>
+ * <li>{@code personalFloorId} -- the floor the find/rescue NPC was last on, so a swept floor (NPC gone
+ *     with it) gets a fresh NPC rather than waiting forever.</li>
  * </ul>
  */
 public final class SewerQuestTargets extends SavedData {
@@ -40,13 +42,14 @@ public final class SewerQuestTargets extends SavedData {
             codec());
 
     public record Target(UUID sewerGroupId, Optional<UUID> personalEntityId, Optional<UUID> chestFloorId,
-                         Optional<BlockPos> chestPos, List<UUID> observedFloors) {
+                         Optional<BlockPos> chestPos, List<UUID> observedFloors, Optional<UUID> personalFloorId) {
         static final Codec<Target> CODEC = RecordCodecBuilder.create(i -> i.group(
                 UUIDUtil.CODEC.fieldOf("sewer_group_id").forGetter(Target::sewerGroupId),
                 UUIDUtil.CODEC.optionalFieldOf("personal_entity_id").forGetter(Target::personalEntityId),
                 UUIDUtil.CODEC.optionalFieldOf("chest_floor_id").forGetter(Target::chestFloorId),
                 BlockPos.CODEC.optionalFieldOf("chest_pos").forGetter(Target::chestPos),
-                UUIDUtil.CODEC.listOf().optionalFieldOf("observed_floors", List.of()).forGetter(Target::observedFloors)
+                UUIDUtil.CODEC.listOf().optionalFieldOf("observed_floors", List.of()).forGetter(Target::observedFloors),
+                UUIDUtil.CODEC.optionalFieldOf("personal_floor_id").forGetter(Target::personalFloorId)
         ).apply(i, Target::new));
 
         public Target {
@@ -54,11 +57,15 @@ public final class SewerQuestTargets extends SavedData {
         }
 
         Target withPersonalEntity(UUID entityId) {
-            return new Target(sewerGroupId, Optional.ofNullable(entityId), chestFloorId, chestPos, observedFloors);
+            return new Target(sewerGroupId, Optional.ofNullable(entityId), chestFloorId, chestPos, observedFloors, personalFloorId);
         }
 
         Target withChest(UUID floorId, BlockPos pos) {
-            return new Target(sewerGroupId, personalEntityId, Optional.ofNullable(floorId), Optional.ofNullable(pos), observedFloors);
+            return new Target(sewerGroupId, personalEntityId, Optional.ofNullable(floorId), Optional.ofNullable(pos), observedFloors, personalFloorId);
+        }
+
+        Target withPersonalFloor(UUID floorId) {
+            return new Target(sewerGroupId, personalEntityId, chestFloorId, chestPos, observedFloors, Optional.ofNullable(floorId));
         }
 
         Target withObservedFloor(UUID floorId) {
@@ -67,7 +74,7 @@ public final class SewerQuestTargets extends SavedData {
             }
             List<UUID> next = new ArrayList<>(observedFloors);
             next.add(floorId);
-            return new Target(sewerGroupId, personalEntityId, chestFloorId, chestPos, next);
+            return new Target(sewerGroupId, personalEntityId, chestFloorId, chestPos, next, personalFloorId);
         }
     }
 
@@ -107,7 +114,7 @@ public final class SewerQuestTargets extends SavedData {
     }
 
     public void create(UUID instanceId, UUID sewerGroupId) {
-        targets.put(instanceId, new Target(sewerGroupId, Optional.empty(), Optional.empty(), Optional.empty(), List.of()));
+        targets.put(instanceId, new Target(sewerGroupId, Optional.empty(), Optional.empty(), Optional.empty(), List.of(), Optional.empty()));
         setDirty();
     }
 
@@ -117,6 +124,11 @@ public final class SewerQuestTargets extends SavedData {
 
     public void setChest(UUID instanceId, UUID floorId, BlockPos pos) {
         update(instanceId, t -> t.withChest(floorId, pos));
+    }
+
+    /** Which floor the quest's personal NPC (find/rescue) was last seen on -- empty once it's on the surface. */
+    public void setPersonalFloor(UUID instanceId, UUID floorId) {
+        update(instanceId, t -> t.withPersonalFloor(floorId));
     }
 
     public void markObservedFloor(UUID instanceId, UUID floorId) {

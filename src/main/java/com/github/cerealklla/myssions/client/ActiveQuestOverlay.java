@@ -104,7 +104,7 @@ public final class ActiveQuestOverlay implements GuiLayer {
         }
 
         Font font = minecraft.font;
-        int maxTextWidth = font.width(definition.name());
+        int maxTextWidth = font.width(com.github.cerealklla.myssions.quest.QuestText.displayName(definition, instance));
         for (QuestMilestone milestone : definition.milestones()) {
             maxTextWidth = Math.max(maxTextWidth, font.width(milestoneLine(milestone, instance)));
         }
@@ -122,7 +122,7 @@ public final class ActiveQuestOverlay implements GuiLayer {
 
         graphics.fill(left, top, right, bottom, BACKGROUND_COLOR);
         int y = top + PADDING;
-        graphics.text(font, definition.name(), left + PADDING, y, TITLE_COLOR);
+        graphics.text(font, com.github.cerealklla.myssions.quest.QuestText.displayName(definition, instance), left + PADDING, y, TITLE_COLOR);
         y += font.lineHeight;
         // Real report, 2026-10-19 (three separate quests, same root cause): an optional milestone
         // rendered red/failed the instant the required kill-count milestone finished and the instance

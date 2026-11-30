@@ -146,7 +146,7 @@ public final class SewerQuestTicker {
         pickSpot(level, player, spot, MIN_PERSONAL_DISTANCE).ifPresent(pos -> {
             level.setBlock(pos, Blocks.CHEST.defaultBlockState(), 3);
             targets.setChest(instance.instanceId(), spot.instanceId(), pos);
-            QuestEngine.setHint(player, instance.instanceId(), pos, WYRLD_SPACE.identifier().toString());
+            QuestEngine.moveHint(player, instance.instanceId(), pos, WYRLD_SPACE.identifier().toString());
         });
     }
 
@@ -159,7 +159,7 @@ public final class SewerQuestTicker {
             QuestNpcEntity npc = QuestNpcSpawner.spawn(level, pos, player.getUUID(), instance.instanceId(), false, SewerQuests.FIND_NPC_NAME);
             if (npc != null) {
                 targets.setPersonalEntity(instance.instanceId(), npc.getUUID());
-                QuestEngine.setHint(player, instance.instanceId(), pos, WYRLD_SPACE.identifier().toString());
+                QuestEngine.moveHint(player, instance.instanceId(), pos, WYRLD_SPACE.identifier().toString());
             }
         });
     }

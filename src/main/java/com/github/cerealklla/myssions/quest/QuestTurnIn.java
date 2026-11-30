@@ -50,7 +50,7 @@ public final class QuestTurnIn {
             // clicking Complete Quest reopens the reward GUI rather than re-checking anything.
             boolean ready = instance.status() == QuestStatus.AWAITING_REWARD_PICKUP || isReadyToComplete(player, definition, instance);
             boolean needsTalk = !ready && hasIncompleteTalkMilestone(definition, instance);
-            activeEntries.add(new QuestGiverMenu.ActiveEntry(instance.instanceId(), definition.name(), ready, needsTalk, definition.isSpecialAssignment()));
+            activeEntries.add(new QuestGiverMenu.ActiveEntry(instance.instanceId(), QuestText.displayName(definition, instance), ready, needsTalk, definition.isSpecialAssignment()));
         }
 
         List<QuestGiverMenu.NewOffer> newOffers = new ArrayList<>();
@@ -60,7 +60,13 @@ public final class QuestTurnIn {
                 continue; // Already has a record of this one -- stale for this player, leave it for someone else.
             }
             QuestDefinition definition = QuestRegistry.get(offeredId).orElse(null);
-            if (definition != null) {
+            if (definition != null && SewerQuestText.isSewerQuest(offeredId) && com.github.cerealklla.myssions.bridge.SewerBridge.isAvailable()
+                    && player.level() instanceof net.minecraft.server.level.ServerLevel offerLevel) {
+                // Sewer quests (2026-11-30) speak in the issuing profession's own voice -- see SewerQuestText.
+                SewerQuestText.Text text = SewerQuestText.template(offeredId, zoneTypeId,
+                        com.github.cerealklla.myssions.bridge.SewerBridge.townNameForPlot(offerLevel, plotId).orElse("town"));
+                newOffers.add(new QuestGiverMenu.NewOffer(offeredId, text.title(), text.description(), false));
+            } else if (definition != null) {
                 newOffers.add(new QuestGiverMenu.NewOffer(offeredId, definition.name(), definition.description(), false));
             }
         }
