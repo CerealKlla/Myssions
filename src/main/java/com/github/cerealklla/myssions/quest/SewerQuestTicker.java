@@ -53,6 +53,11 @@ public final class SewerQuestTicker {
     private static final int CLEAR_FLOOR_SEED_MOBS = 4;
     private static final double MIN_SPAWN_DISTANCE = 10.0;
     private static final double MIN_PERSONAL_DISTANCE = 12.0;
+    private static final double TALK_RANGE = 6.0;
+    private static final java.util.Set<UUID> BOUND_NPCS = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final String FIND_NPC_PROMPT = "You are Grubb the Ratcatcher, a gruff, wiry old pest-catcher who went down below the town's "
+            + "sewers hunting something big and got turned around in the dark. You are proud and won't admit you were lost, "
+            + "but you are glad of the company. You talk about rats, the smell, and the strange things living down here.";
     private static final List<EntityType<?>> SEWER_MOBS = List.of(EntityType.ZOMBIE, EntityType.SKELETON, EntityType.CAVE_SPIDER);
     private static final ResourceKey<Level> WYRLD_SPACE =
             ResourceKey.create(Registries.DIMENSION, Identifier.fromNamespaceAndPath("tinywyrlds", "wyrld_space"));
@@ -95,7 +100,10 @@ public final class SewerQuestTicker {
                                 milestone.requiredCount() - instance.milestoneProgress().getOrDefault(milestone.id(), 0));
                         case SewerQuests.KIND_CLEAR_FLOOR -> tickClearFloor(level, player, spot, instance, milestone, target.get(), targets);
                         case SewerQuests.KIND_RETRIEVE -> ensureSatchel(level, player, spot, instance, target.get(), targets);
-                        case SewerQuests.KIND_FIND -> ensurePersonalNpc(level, player, spot, instance, target.get(), targets);
+                        case SewerQuests.KIND_FIND -> {
+                            ensurePersonalNpc(level, player, spot, instance, target.get(), targets);
+                            completeFindByConversation(level, player, instance, milestone, target.get());
+                        }
                         default -> {
                         }
                     }
@@ -152,11 +160,19 @@ public final class SewerQuestTicker {
 
     private void ensurePersonalNpc(ServerLevel level, ServerPlayer player, SewerBridge.SewerSpot spot, QuestInstance instance,
                                    SewerQuestTargets.Target target, SewerQuestTargets targets) {
-        if (target.personalEntityId().map(id -> level.getEntity(id) != null && level.getEntity(id).isAlive()).orElse(false)) {
+        Optional<Entity> existing = target.personalEntityId().map(level::getEntity).filter(Entity::isAlive);
+        if (existing.isPresent()) {
+            // Also binds a Grubb spawned before conversation binding existed (once per server run).
+            if (BOUND_NPCS.add(existing.get().getUUID()) && com.github.cerealklla.myssions.bridge.AudybleConversationBridge.isLoaded()) {
+                com.github.cerealklla.myssions.bridge.AudybleConversationBridge.bindConversational(existing.get(), SewerQuests.FIND_NPC_NAME, FIND_NPC_PROMPT);
+            }
             return;
         }
         pickSpot(level, player, spot, MIN_PERSONAL_DISTANCE).ifPresent(pos -> {
             QuestNpcEntity npc = QuestNpcSpawner.spawn(level, pos, player.getUUID(), instance.instanceId(), false, SewerQuests.FIND_NPC_NAME);
+            if (npc != null && com.github.cerealklla.myssions.bridge.AudybleConversationBridge.isLoaded()) {
+                com.github.cerealklla.myssions.bridge.AudybleConversationBridge.bindConversational(npc, SewerQuests.FIND_NPC_NAME, FIND_NPC_PROMPT);
+            }
             if (npc != null) {
                 targets.setPersonalEntity(instance.instanceId(), npc.getUUID());
                 QuestEngine.moveHint(player, instance.instanceId(), pos, WYRLD_SPACE.identifier().toString());
@@ -237,5 +253,18 @@ public final class SewerQuestTicker {
             }
         });
         targets.remove(instanceId);
+    }
+
+    /** Talking to Grubb by local chat/voice counts the same as right-clicking him (real report, 2026-11-30:
+     *  quest NPCs weren't "responding to local chat/voice"). */
+    private void completeFindByConversation(ServerLevel level, ServerPlayer player, QuestInstance instance, QuestMilestone milestone,
+                                            SewerQuestTargets.Target target) {
+        if (!com.github.cerealklla.myssions.bridge.AudybleConversationBridge.isLoaded()
+                || !com.github.cerealklla.myssions.bridge.AudybleConversationBridge.isInConversation(player.getUUID())) {
+            return;
+        }
+        target.personalEntityId().map(level::getEntity).filter(Entity::isAlive)
+                .filter(npc -> npc.distanceTo(player) <= TALK_RANGE)
+                .ifPresent(npc -> QuestEngine.reportMilestoneProgress(player, instance.instanceId(), milestone.id(), 1));
     }
 }

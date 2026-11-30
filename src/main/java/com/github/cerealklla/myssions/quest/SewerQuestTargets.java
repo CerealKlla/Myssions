@@ -42,14 +42,16 @@ public final class SewerQuestTargets extends SavedData {
             codec());
 
     public record Target(UUID sewerGroupId, Optional<UUID> personalEntityId, Optional<UUID> chestFloorId,
-                         Optional<BlockPos> chestPos, List<UUID> observedFloors, Optional<UUID> personalFloorId) {
+                         Optional<BlockPos> chestPos, List<UUID> observedFloors, Optional<UUID> personalFloorId,
+                         boolean escortStarted) {
         static final Codec<Target> CODEC = RecordCodecBuilder.create(i -> i.group(
                 UUIDUtil.CODEC.fieldOf("sewer_group_id").forGetter(Target::sewerGroupId),
                 UUIDUtil.CODEC.optionalFieldOf("personal_entity_id").forGetter(Target::personalEntityId),
                 UUIDUtil.CODEC.optionalFieldOf("chest_floor_id").forGetter(Target::chestFloorId),
                 BlockPos.CODEC.optionalFieldOf("chest_pos").forGetter(Target::chestPos),
                 UUIDUtil.CODEC.listOf().optionalFieldOf("observed_floors", List.of()).forGetter(Target::observedFloors),
-                UUIDUtil.CODEC.optionalFieldOf("personal_floor_id").forGetter(Target::personalFloorId)
+                UUIDUtil.CODEC.optionalFieldOf("personal_floor_id").forGetter(Target::personalFloorId),
+                Codec.BOOL.optionalFieldOf("escort_started", false).forGetter(Target::escortStarted)
         ).apply(i, Target::new));
 
         public Target {
@@ -57,15 +59,19 @@ public final class SewerQuestTargets extends SavedData {
         }
 
         Target withPersonalEntity(UUID entityId) {
-            return new Target(sewerGroupId, Optional.ofNullable(entityId), chestFloorId, chestPos, observedFloors, personalFloorId);
+            return new Target(sewerGroupId, Optional.ofNullable(entityId), chestFloorId, chestPos, observedFloors, personalFloorId, escortStarted);
         }
 
         Target withChest(UUID floorId, BlockPos pos) {
-            return new Target(sewerGroupId, personalEntityId, Optional.ofNullable(floorId), Optional.ofNullable(pos), observedFloors, personalFloorId);
+            return new Target(sewerGroupId, personalEntityId, Optional.ofNullable(floorId), Optional.ofNullable(pos), observedFloors, personalFloorId, escortStarted);
         }
 
         Target withPersonalFloor(UUID floorId) {
-            return new Target(sewerGroupId, personalEntityId, chestFloorId, chestPos, observedFloors, Optional.ofNullable(floorId));
+            return new Target(sewerGroupId, personalEntityId, chestFloorId, chestPos, observedFloors, Optional.ofNullable(floorId), escortStarted);
+        }
+
+        Target withEscortStarted() {
+            return new Target(sewerGroupId, personalEntityId, chestFloorId, chestPos, observedFloors, personalFloorId, true);
         }
 
         Target withObservedFloor(UUID floorId) {
@@ -74,7 +80,7 @@ public final class SewerQuestTargets extends SavedData {
             }
             List<UUID> next = new ArrayList<>(observedFloors);
             next.add(floorId);
-            return new Target(sewerGroupId, personalEntityId, chestFloorId, chestPos, next, personalFloorId);
+            return new Target(sewerGroupId, personalEntityId, chestFloorId, chestPos, next, personalFloorId, escortStarted);
         }
     }
 
@@ -114,7 +120,7 @@ public final class SewerQuestTargets extends SavedData {
     }
 
     public void create(UUID instanceId, UUID sewerGroupId) {
-        targets.put(instanceId, new Target(sewerGroupId, Optional.empty(), Optional.empty(), Optional.empty(), List.of(), Optional.empty()));
+        targets.put(instanceId, new Target(sewerGroupId, Optional.empty(), Optional.empty(), Optional.empty(), List.of(), Optional.empty(), false));
         setDirty();
     }
 
@@ -129,6 +135,12 @@ public final class SewerQuestTargets extends SavedData {
     /** Which floor the quest's personal NPC (find/rescue) was last seen on -- empty once it's on the surface. */
     public void setPersonalFloor(UUID instanceId, UUID floorId) {
         update(instanceId, t -> t.withPersonalFloor(floorId));
+    }
+
+    /** The rescue child stays put until its owner first talks to it (user, 2026-11-30: "you should have to
+     *  interact with the kid before it'll start moving"). */
+    public void markEscortStarted(UUID instanceId) {
+        update(instanceId, Target::withEscortStarted);
     }
 
     public void markObservedFloor(UUID instanceId, UUID floorId) {

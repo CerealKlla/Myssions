@@ -49,11 +49,21 @@ public final class SewerRescueTicker {
     private static final long FOLLOW_GRACE_TICKS = 60;
     private static final double WALK_SPEED = 0.55;
     private static final double MIN_SPAWN_DISTANCE = 12.0;
+    private static final double TALK_RANGE = 6.0;
+    private static final double AT_EXIT_RANGE = 2.5;
+    private static final long WAITING_REMINDER_TICKS = 20L * 60 * 2;
+    private static final String CHILD_PROMPT = "You are Pip, a small child from the town above who chased a cat into the sewers and wandered "
+            + "far too deep. You are scared, a bit tearful, and very relieved to see a grown-up. You do not know the way out. "
+            + "Once the player offers to help, say you will follow them but they must not go too fast. Speak simply, like a child.";
     private static final ResourceKey<Level> WYRLD_SPACE =
             ResourceKey.create(Registries.DIMENSION, Identifier.fromNamespaceAndPath("tinywyrlds", "wyrld_space"));
 
     /** quest instanceId -> last game time the child was within FOLLOW_RANGE of its owner (in memory). */
     private final Map<UUID, Long> lastNearOwner = new HashMap<>();
+    /** Children bound as conversational this server run -- also covers ones spawned before binding existed. */
+    private final java.util.Set<UUID> boundChildren = new java.util.HashSet<>();
+    /** quest instanceId -> last game time the child said it's waiting at the exit (in memory). */
+    private final Map<UUID, Long> lastWaitingReminder = new HashMap<>();
 
     @SubscribeEvent
     public void onServerTick(ServerTickEvent.Post event) {
@@ -101,6 +111,9 @@ public final class SewerRescueTicker {
             return;
         }
 
+        if (boundChildren.add(child.getUUID()) && com.github.cerealklla.myssions.bridge.AudybleConversationBridge.isLoaded()) {
+            com.github.cerealklla.myssions.bridge.AudybleConversationBridge.bindConversational(child, SewerQuests.RESCUE_CHILD_NAME, CHILD_PROMPT);
+        }
         long now = server.overworld().getGameTime();
         boolean sameLevel = child.level() == player.level();
         Optional<SewerBridge.SewerSpot> childSpot = child.level() instanceof ServerLevel childLevel
@@ -109,6 +122,17 @@ public final class SewerRescueTicker {
                 .equals(playerSpot.map(SewerBridge.SewerSpot::instanceId));
         if (samePlace && child.distanceTo(player) <= FOLLOW_RANGE) {
             lastNearOwner.put(instance.instanceId(), now);
+        }
+
+        if (!target.escortStarted()) {
+            // Stays put until its owner first talks to it -- right-click (onInteract) or local chat/voice nearby.
+            if (samePlace && child.distanceTo(player) <= TALK_RANGE && inConversation(player)) {
+                startEscort(targets, instance, player, child);
+            } else {
+                keepChildLike(child);
+                child.getNavigation().stop();
+                return;
+            }
         }
 
         if (!samePlace) {
@@ -133,9 +157,32 @@ public final class SewerRescueTicker {
             child.getNavigation().stop();
             return;
         }
-        nearestExit(child, childSpot.map(SewerBridge.SewerSpot::exitPortals).orElse(List.of()))
-                .ifPresentOrElse(exit -> child.getNavigation().moveTo(exit.getX() + 0.5, exit.getY(), exit.getZ() + 0.5, WALK_SPEED),
-                        () -> child.getNavigation().moveTo(player, WALK_SPEED));
+        Optional<BlockPos> exit = nearestExit(child, childSpot.map(SewerBridge.SewerSpot::exitPortals).orElse(List.of()));
+        if (exit.isPresent() && child.distanceToSqr(exit.get().getX() + 0.5, exit.get().getY(), exit.get().getZ() + 0.5)
+                <= AT_EXIT_RANGE * AT_EXIT_RANGE) {
+            // At the way out, waiting for the owner to go through first (user, 2026-11-30: "it should tell
+            // you it's waiting for you to go first every few minutes or something") -- once on arrival,
+            // then every WAITING_REMINDER_TICKS while still waiting there.
+            child.getNavigation().stop();
+            long lastReminder = lastWaitingReminder.getOrDefault(instance.instanceId(), Long.MIN_VALUE / 2);
+            if (now - lastReminder >= WAITING_REMINDER_TICKS) {
+                lastWaitingReminder.put(instance.instanceId(), now);
+                say(player, child, "This is the way up! You go first -- I'll be right behind you.");
+            }
+            return;
+        }
+        lastWaitingReminder.remove(instance.instanceId()); // walking again -- remind straight away next arrival.
+        exit.ifPresentOrElse(way -> child.getNavigation().moveTo(way.getX() + 0.5, way.getY(), way.getZ() + 0.5, WALK_SPEED),
+                () -> child.getNavigation().moveTo(player, WALK_SPEED));
+    }
+
+    /** Pip's lines: spoken through Audyble when it's loaded, otherwise a plain chat line. */
+    private static void say(ServerPlayer player, QuestNpcEntity child, String line) {
+        if (com.github.cerealklla.myssions.bridge.AudybleConversationBridge.isLoaded()) {
+            com.github.cerealklla.myssions.bridge.AudybleConversationBridge.speak(player, child, line);
+        } else {
+            player.sendSystemMessage(Component.literal(SewerQuests.RESCUE_CHILD_NAME + ": \"" + line + "\""));
+        }
     }
 
     private void spawnChild(ServerLevel level, ServerPlayer player, SewerBridge.SewerSpot spot, QuestInstance instance,
@@ -154,6 +201,9 @@ public final class SewerRescueTicker {
         var followRange = child.getAttribute(Attributes.FOLLOW_RANGE);
         if (followRange != null) {
             followRange.setBaseValue(64.0);
+        }
+        if (com.github.cerealklla.myssions.bridge.AudybleConversationBridge.isLoaded()) {
+            com.github.cerealklla.myssions.bridge.AudybleConversationBridge.bindConversational(child, SewerQuests.RESCUE_CHILD_NAME, CHILD_PROMPT);
         }
         keepChildLike(child);
         targets.setPersonalEntity(instance.instanceId(), child.getUUID());
@@ -201,5 +251,45 @@ public final class SewerRescueTicker {
             }
         }
         return Optional.ofNullable(best);
+    }
+
+    private static boolean inConversation(ServerPlayer player) {
+        return com.github.cerealklla.myssions.bridge.AudybleConversationBridge.isLoaded()
+                && com.github.cerealklla.myssions.bridge.AudybleConversationBridge.isInConversation(player.getUUID());
+    }
+
+    private void startEscort(SewerQuestTargets targets, QuestInstance instance, ServerPlayer player, QuestNpcEntity child) {
+        targets.markEscortStarted(instance.instanceId());
+        lastNearOwner.put(instance.instanceId(), player.level().getServer().overworld().getGameTime());
+        String line = "You came for me! I'll follow you -- just don't go too fast.";
+        if (com.github.cerealklla.myssions.bridge.AudybleConversationBridge.isLoaded() && !inConversation(player)) {
+            com.github.cerealklla.myssions.bridge.AudybleConversationBridge.speak(player, child, line);
+        } else if (!inConversation(player)) {
+            player.sendSystemMessage(Component.literal(SewerQuests.RESCUE_CHILD_NAME + ": \"" + line + "\""));
+        }
+    }
+
+    /** Right-clicking the child (its owner only) starts the escort -- user, 2026-11-30: "you should have to
+     *  interact with the kid before it'll start moving". Takes priority over the generic quest-NPC talk. */
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.HIGH)
+    public void onInteract(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.EntityInteract event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || !(event.getTarget() instanceof QuestNpcEntity child)
+                || child.linkedInstanceId().isEmpty()) {
+            return;
+        }
+        UUID questId = child.linkedInstanceId().get();
+        SewerQuestTargets targets = SewerQuestTargets.get(player.level().getServer());
+        Optional<SewerQuestTargets.Target> target = targets.get(questId)
+                .filter(t -> t.personalEntityId().map(child.getUUID()::equals).orElse(false));
+        Optional<QuestInstance> instance = QuestEngine.getInstance(player, questId)
+                .filter(i -> i.status() == QuestStatus.IN_PROGRESS && hasOpenRescueMilestone(i));
+        if (target.isEmpty() || instance.isEmpty()) {
+            return;
+        }
+        event.setCanceled(true);
+        event.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
+        if (!target.get().escortStarted()) {
+            startEscort(targets, instance.get(), player, child);
+        }
     }
 }
