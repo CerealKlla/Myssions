@@ -75,6 +75,9 @@ public class MyssionsMod {
         // loaded, since these directly reference its classes.
         if (net.neoforged.fml.ModList.get().isLoaded("tinywyrlds")) {
             NeoForge.EVENT_BUS.register(new com.github.cerealklla.myssions.bridge.TinyWyrldsEntranceBridge());
+            if (net.neoforged.fml.ModList.get().isLoaded("settlemynts")) {
+                NeoForge.EVENT_BUS.register(new com.github.cerealklla.myssions.quest.SewerQuestTicker());
+            }
             NeoForge.EVENT_BUS.register(new com.github.cerealklla.myssions.bridge.TinyWyrldsEntranceGuardianTicker());
         }
     }
@@ -99,6 +102,7 @@ public class MyssionsMod {
         com.github.cerealklla.myssions.quest.StonemasonQuests.registerAll();
         com.github.cerealklla.myssions.quest.TavernQuests.registerAll();
         com.github.cerealklla.myssions.quest.MinerQuests.registerAll();
+        com.github.cerealklla.myssions.quest.SewerQuests.registerAll();
         com.github.cerealklla.myssions.quest.RoadQuestDefinitions.registerAll();
         LOGGER.info("Myssions common setup");
     }

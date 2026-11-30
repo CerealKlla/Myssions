@@ -97,12 +97,12 @@ public final class QuestKillListener {
         for (UUID playerId : creditedIds) {
             ServerPlayer player = level.getServer().getPlayerList().getPlayer(playerId);
             if (player != null) {
-                creditKillToPlayer(player, deadType, deadIsHostile, deadPos, deadDimensionId, deadTaggedPlaceId);
+                creditKillToPlayer(level, player, deadType, deadIsHostile, deadPos, deadDimensionId, deadTaggedPlaceId);
             }
         }
     }
 
-    private void creditKillToPlayer(ServerPlayer player, Identifier deadType, boolean deadIsHostile, BlockPos deadPos, String deadDimensionId, Long deadTaggedPlaceId) {
+    private void creditKillToPlayer(ServerLevel level, ServerPlayer player, Identifier deadType, boolean deadIsHostile, BlockPos deadPos, String deadDimensionId, Long deadTaggedPlaceId) {
         var data = player.getData(ModAttachments.QUEST_DATA);
         // TEMPORARY diagnostic logging, 2026-11-06 -- tracing a real "killed zombies after respawning
         // but got no credit" report. Confirms, with hard evidence, whether this method even sees the
@@ -116,21 +116,16 @@ public final class QuestKillListener {
             if (instance.status() != QuestStatus.IN_PROGRESS) {
                 continue;
             }
-            if (!isWithinQuestArea(instance, deadDimensionId, deadPos, deadTaggedPlaceId)) {
-                // Temporary diagnostic (2026-10-12, same report as the night-check log below) --
-                // only logged for a quest that actually has a real hint location set (a geofenced
-                // quest), so this doesn't spam for the "kill anywhere" quests that never geofence.
-                if (instance.hintPos().isPresent()) {
-                    com.github.cerealklla.myssions.MyssionsMod.LOGGER.info(
-                            "[NightKillDebug] player={} killed {} at {} -- rejected by geofence, instance {} hint={} in dim {}",
-                            player.getName().getString(), deadType, deadPos, instance.definitionId(),
-                            instance.hintPos().get(), instance.hintDimensionId().orElse("?"));
-                }
-                continue;
-            }
+            boolean inQuestArea = isWithinQuestArea(instance, deadDimensionId, deadPos, deadTaggedPlaceId);
+            // Sewer quests (2026-11-30) count only inside the issuing town's own sewer and its floors --
+            // their map hint is the sewer door in the overworld, so the usual geofence doesn't apply.
+            boolean inQuestSewer = isInQuestSewer(level, instance, deadPos);
             QuestRegistry.get(instance.definitionId()).ifPresent(definition -> {
                 for (QuestMilestone milestone : definition.milestones()) {
                     if (milestone.killTargetEntityType().isEmpty()) {
+                        continue;
+                    }
+                    if (SewerQuests.isSewerKind(milestone) ? !inQuestSewer : !inQuestArea) {
                         continue;
                     }
                     Identifier wanted = milestone.killTargetEntityType().get();
@@ -167,6 +162,16 @@ public final class QuestKillListener {
                 }
             });
         }
+    }
+
+    private static boolean isInQuestSewer(ServerLevel level, QuestInstance instance, BlockPos deadPos) {
+        if (!com.github.cerealklla.myssions.bridge.SewerBridge.isAvailable()) {
+            return false;
+        }
+        return SewerQuestTargets.get(level.getServer()).get(instance.instanceId())
+                .flatMap(target -> com.github.cerealklla.myssions.bridge.SewerBridge.sewerAt(level, deadPos)
+                        .filter(spot -> spot.sewerGroupId().equals(target.sewerGroupId())))
+                .isPresent();
     }
 
     private static boolean isWithinQuestArea(QuestInstance instance, String deadDimensionId, BlockPos deadPos, Long deadTaggedPlaceId) {

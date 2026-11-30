@@ -29,6 +29,10 @@ public final class IssuerQuestPools {
 
     private static final Map<String, List<Identifier>> BY_ZONE_TYPE = new ConcurrentHashMap<>();
 
+    /** Pool every zone type also draws from -- added 2026-11-30 for sewer quests ("Any NPC should be
+     *  able to come up with a quest"). Merged into {@link #poolFor} for every real zone type. */
+    public static final String ANY_ZONE_TYPE = "*";
+
     private IssuerQuestPools() {
     }
 
@@ -46,6 +50,13 @@ public final class IssuerQuestPools {
     }
 
     public static List<Identifier> poolFor(String zoneTypeId) {
-        return BY_ZONE_TYPE.getOrDefault(zoneTypeId, List.of());
+        List<Identifier> own = BY_ZONE_TYPE.getOrDefault(zoneTypeId, List.of());
+        List<Identifier> any = ANY_ZONE_TYPE.equals(zoneTypeId) ? List.of() : BY_ZONE_TYPE.getOrDefault(ANY_ZONE_TYPE, List.of());
+        if (any.isEmpty()) {
+            return own;
+        }
+        List<Identifier> merged = new java.util.ArrayList<>(own);
+        any.stream().filter(id -> !merged.contains(id)).forEach(merged::add);
+        return List.copyOf(merged);
     }
 }
